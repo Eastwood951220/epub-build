@@ -164,6 +164,12 @@ html.mac .topbar,html.mac .books-home-header{height:100px;padding-top:28px}
 .review-inline input[type=number]{width:68px;height:30px;border:1px solid #dce8e3;border-radius:6px;background:#fff;color:#274c45;padding:0 7px;font-size:11px}
 .review-inline input[type=checkbox]{width:14px;height:14px;accent-color:#0d9488;margin:0}
 .review-renumber .review-hint{margin:7px 0 0}
+.review-sequence-status{margin:6px 0 0;color:#395a52;font-size:12px;line-height:1.5}
+.review-sequence-gaps{max-height:4.5em;overflow:auto;overflow-wrap:anywhere;margin:6px 0 0;padding:0 0 0 20px;color:#88491d;font-size:12px;line-height:1.5}
+@media(max-height:740px),(max-width:760px){
+  .chapter-review-panel{overflow:auto}
+  .chapter-review-panel>.review-list{min-height:min(140px,25vh)}
+}
 
 .review-extracted{margin:5px 0 0 44px;font-size:11px;line-height:1.5;color:#0b6f65;font-weight:650}
 

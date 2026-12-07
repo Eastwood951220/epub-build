@@ -61,3 +61,37 @@ it('prefills shared defaults and restores them after editing', async () => {
   expect((inputs[0] as HTMLInputElement).value).toBe(initial)
   await act(async () => view.root.unmount())
 })
+
+it('updates the missing chapters when the review is re-split and honors an excerpt start', async () => {
+  const view = await mount()
+  const sequence = view.container.querySelector('[aria-label="章节顺序校验"]')!
+  expect(sequence.textContent).toContain('缺少第 1–128 章')
+  const start = sequence.querySelector('input')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(start, '129')
+    start.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(sequence.textContent).not.toContain('缺少')
+  await act(async () => view.button('重新划分').click())
+  expect(sequence.textContent).toContain('已校验 2 个编号')
+  expect(view.onConfirm).not.toHaveBeenCalled()
+  await act(async () => view.root.unmount())
+})
+
+it('checks each volume separately when the validation scope is switched', async () => {
+  const chapters = [{ id: 'a', title: '001 开篇', html: '', volumeId: 'v1' }, { id: 'b', title: '第一章 开篇', html: '', volumeId: 'v2' }]
+  const container = document.createElement('div')
+  document.body.append(container)
+  containers.push(container)
+  const root = createRoot(container)
+  const volumes = [{ id: 'v1', title: '第一卷', style: {}, openingImage: null, closingImage: null }, { id: 'v2', title: '第二卷', style: {}, openingImage: null, closingImage: null }]
+  await act(async () => root.render(<ChapterReview mode="import" chapters={chapters} volumes={volumes} bookTitle="" onCancel={vi.fn()} onConfirm={vi.fn()}/>))
+  expect(container.querySelectorAll('.review-chapter')[1].textContent).toContain('重号')
+  const scope = container.querySelector<HTMLSelectElement>('[aria-label="校验范围"]')!
+  await act(async () => {
+    scope.value = 'volume'
+    scope.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  expect(container.querySelectorAll('.review-chapter')[1].textContent).not.toContain('重号')
+  await act(async () => root.unmount())
+})

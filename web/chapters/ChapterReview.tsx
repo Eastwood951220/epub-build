@@ -1,4 +1,5 @@
 import { DEFAULT_CHAPTER_PATTERN, DEFAULT_VOLUME_PATTERN } from './headingRules'
+import { checkChapterSequence, type SequenceMode } from './chapterSequence'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpToLine, ChevronDown, ChevronUp, Layers, Trash2, X } from 'lucide-react'
 import { reindexChapterLinks, chapterGroups, type EditableChapter, type Project, type Volume } from '../book/model'
@@ -50,10 +51,18 @@ export default function ChapterReview({ mode, chapters, volumes, sourcePath, onR
   const [chapterPattern, setChapterPattern] = useState(DEFAULT_CHAPTER_PATTERN)
   const [volumePattern, setVolumePattern] = useState(DEFAULT_VOLUME_PATTERN)
   const [ruleError, setRuleError] = useState('')
+  const [sequenceMode, setSequenceMode] = useState<SequenceMode>('book')
+  const [sequenceStart, setSequenceStart] = useState('1')
   const panel = useRef<HTMLDivElement>(null)
 
   const counts = useMemo(() => new Map(drafts.map(chapter => [chapter.id, blockCount(chapter)])), [drafts])
   const groups = useMemo(() => chapterGroups(drafts, volumeDrafts), [drafts, volumeDrafts])
+  const firstNumber = Number(sequenceStart || '1')
+  const validSequenceStart = Number.isSafeInteger(firstNumber) && firstNumber >= 0
+  const sequence = useMemo(() => validSequenceStart
+    ? checkChapterSequence(drafts, sequenceMode, firstNumber)
+    : null, [drafts, sequenceMode, firstNumber, validSequenceStart])
+  const missingScopes = sequence?.scopes.filter(scope => scope.missing.length) ?? []
   const effectiveFromId = drafts.some(chapter => chapter.id === fromChapterId) ? fromChapterId : suggestNumberingStart(drafts, volumeDrafts)
   const fromIndex = Math.max(0, drafts.findIndex(chapter => chapter.id === effectiveFromId))
   const blocks = useMemo(() => {
@@ -214,6 +223,37 @@ export default function ChapterReview({ mode, chapters, volumes, sourcePath, onR
         {ruleError && <p className="review-rule-error" role="alert">{ruleError}</p>}
       </section>}
 
+      <section className="review-renumber review-sequence" aria-label="章节顺序校验">
+        <div className="review-renumber-row">
+          <span className="review-section-label">章节顺序校验</span>
+          <select value={sequenceMode} onChange={event => setSequenceMode(event.target.value as SequenceMode)} aria-label="校验范围">
+            <option value="book">全书连续</option>
+            <option value="volume">每卷独立</option>
+          </select>
+          <label className="review-inline">校验起始章号
+            <input type="number" min="0" max={Number.MAX_SAFE_INTEGER} step="1" placeholder="1" value={sequenceStart}
+              aria-invalid={!validSequenceStart} onChange={event => setSequenceStart(event.target.value)}/>
+          </label>
+        </div>
+        <p className="review-sequence-status" role="status">
+          {!sequence ? '校验起始章号须为有效的非负整数。' : <>
+            {sequence.scopes.length === 0 ? '未找到可校验的章节编号。' : <>
+              已校验 {drafts.length - sequence.unnumbered} 个编号。
+              {missingScopes.length ? '发现漏号。' : '未发现漏号。'}
+              {sequence.issues.size ? `有 ${sequence.issues.size} 个重号或倒序，已标注在章节下方。` : '未发现重号或倒序。'}
+            </>}
+            {sequence.unnumbered > 0 && ` ${sequence.unnumbered} 项无可用章号，未纳入校验。`}
+          </>}
+        </p>
+        {missingScopes.length > 0 && <ul className="review-sequence-gaps" tabIndex={0} aria-label="缺失章号">
+          {missingScopes.map(({ volumeId, missing }) => <li key={volumeId ?? ''}>
+            {sequenceMode === 'volume' && `${volumeDrafts.find(volume => volume.id === volumeId)?.title || '未分卷'}：`}
+            缺少第 {missing.map(([first, last]) => first === last ? first : `${first}–${last}`).join('、')} 章
+          </li>)}
+        </ul>}
+        <p className="review-hint">按当前章节顺序检查，只检查到已识别的最大章号，不改动章节。</p>
+      </section>
+
       <section className="review-renumber" aria-label="统一章节编号">
         <div className="review-renumber-row">
           <span className="review-section-label">章节名前缀</span>
@@ -278,6 +318,7 @@ export default function ChapterReview({ mode, chapters, volumes, sourcePath, onR
               const index = groupStart + offset
               const suspicious = !looksLikeChapterHeading(chapter.title)
               const extracted = parseChapterTitle(chapter.title).text
+              const sequenceIssue = sequence?.issues.get(chapter.id)
               const open = expanded === chapter.id
               return <li className="review-chapter" key={chapter.id}>
                 <div className="review-chapter-head">
@@ -313,6 +354,7 @@ export default function ChapterReview({ mode, chapters, volumes, sourcePath, onR
                 </div>
                 {extracted && extracted !== chapter.title.trim() && <p className="review-extracted">提取名称：{extracted}</p>}
                 <p className="review-preview">{previewText(chapter.html) || '（本章没有正文）'}</p>
+                {sequenceIssue && <p className="review-suspicious">章节顺序校验：{sequenceIssue}。</p>}
                 {suspicious && <p className="review-suspicious">疑似正文被识别成标题：确认无误可保留，否则点击上方“并入上一章”。</p>}
                 {open && <div className="review-blocks">
                   <p className="review-hint">共 {blocks.length} 个段落。在任意段落点击“从此处分章”，该段之前留在本章。</p>
