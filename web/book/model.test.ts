@@ -196,3 +196,23 @@ describe('chapter images', () => {
     expect(chapterImagesAt(book, target, 'below').map(entry => entry.id)).toEqual(['all'])
   })
 })
+
+it('moves fragment links with their targets across split chapters, including local links', () => {
+  const before = [{ id: 'a', title: '第一章', html: '<p id="left"><a href="#right">右</a></p><p id="right"><a href="#left">左</a></p>' }]
+  const after = [{ ...before[0], html: '<p id="left"><a href="#right">右</a></p>' }, { id: 'new', title: '续', html: '<p id="right"><a href="#left">左</a></p>' }]
+  const result = reindexChapterLinks(before, after, { a: ['a'], new: ['a'] })
+  expect(result[0].html).toContain('href="chapter-2.xhtml#right"')
+  expect(result[1].html).toContain('href="chapter-1.xhtml#left"')
+})
+
+it('keeps links to merged chapters and anchors instead of replacing them with #', () => {
+  const before = [{ id: 'a', title: '一', html: '<p>一</p>' }, { id: 'b', title: '二', html: '<p id="end">二</p>' }, { id: 'c', title: '三', html: '<p><a href="chapter-2.xhtml#end">二</a><a href="chapter-2.xhtml">整章</a></p>' }]
+  const result = reindexChapterLinks(before, [{ ...before[0], html: '<p>一</p><p id="end">二</p>' }, before[2]], { a: ['a', 'b'], c: ['c'] })
+  expect(result[1].html).toContain('href="chapter-1.xhtml#end"')
+  expect(result[1].html).toContain('href="chapter-1.xhtml"')
+})
+
+it('does not retarget a deleted chapter link to another chapter with the same anchor id', () => {
+  const before = [{ id: 'a', title: '一', html: '<p id="start">一</p>' }, { id: 'b', title: '二', html: '<p id="start"><a href="chapter-1.xhtml#start">原第一章</a></p>' }]
+  expect(reindexChapterLinks(before, [before[1]])[0].html).toContain('href="#"')
+})

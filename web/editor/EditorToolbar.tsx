@@ -1,5 +1,5 @@
 import type { Editor } from '@tiptap/react'
-import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Eye, EyeOff, ImagePlus, Italic, List, ListOrdered, MessageSquareText, PanelTop, Redo2, Trash2, Undo2 } from 'lucide-react'
+import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Eye, EyeOff, ImagePlus, Italic, List, ListOrdered, MessageSquareText, PanelTop, Redo2, Scissors, Trash2, Undo2 } from 'lucide-react'
 import TextColorControl from './TextColorControl'
 
 interface Props {
@@ -7,6 +7,7 @@ interface Props {
   availableFonts: { value: string; label: string }[]
   onSelectFont: (family: string) => void
   showEditorImages: boolean
+  onSplitChapter: () => void
   onAddNote: () => void
   onAddNoteBox: () => void
   onDeleteNoteBox: () => void
@@ -15,11 +16,12 @@ interface Props {
   onToggleImages: () => void
 }
 
-export default function EditorToolbar({ editor, availableFonts, showEditorImages, hasNoteBox, onSelectFont, onAddNote, onAddNoteBox, onDeleteNoteBox, onChooseImage, onToggleImages }: Props) {
+export default function EditorToolbar({ editor, availableFonts, showEditorImages, hasNoteBox, onSelectFont, onSplitChapter, onAddNote, onAddNoteBox, onDeleteNoteBox, onChooseImage, onToggleImages }: Props) {
   return (
           <div className="editor-toolbar" aria-label="文字格式工具栏">
             <button title="撤销" aria-label="撤销" onClick={() => editor?.chain().focus().undo().run()}><Undo2 size={17}/></button><button title="重做" aria-label="重做" onClick={() => editor?.chain().focus().redo().run()}><Redo2 size={17}/></button><span className="toolbar-divider"/>
             <select aria-label="段落样式" defaultValue="paragraph" onChange={event => { const value = event.target.value; if (value === 'paragraph') editor?.chain().focus().setParagraph().run(); else editor?.chain().focus().toggleHeading({ level: Number(value) as 1 | 2 | 3 }).run() }}><option value="paragraph">正文段落</option><option value="1">一级标题</option><option value="2">二级标题</option><option value="3">三级标题</option></select>
+            <button className="note-toolbar-button" title="光标前保留在本章，光标后拆为新章节" aria-label="光标处分章" disabled={!editor || !editor.isEditable} onMouseDown={event => event.preventDefault()} onClick={onSplitChapter}><Scissors size={16}/>光标处分章</button>
             <button className="note-toolbar-button" title="在光标处插入备注" aria-label="在光标处插入备注" onClick={onAddNote}><MessageSquareText size={16}/>插入备注</button>
             <button className="note-toolbar-button" title={hasNoteBox ? '在现有小贴士中添加一行' : '在本章末尾添加小贴士'} aria-label={hasNoteBox ? '在小贴士中添加一行' : '在章末添加小贴士'} onClick={onAddNoteBox}><PanelTop size={16}/>{hasNoteBox ? '增加一行' : '小贴士'}</button>
             {hasNoteBox && <button className="note-toolbar-button" title="删除本章小贴士" aria-label="删除本章小贴士" onClick={onDeleteNoteBox}><Trash2 size={16}/>删除小贴士</button>}

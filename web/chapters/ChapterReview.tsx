@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpToLine, ChevronDown, ChevronUp, Layers, Trash2, X } from 'lucide-react'
-import { chapterGroups, type EditableChapter, type Project, type Volume } from '../book/model'
+import { reindexChapterLinks, chapterGroups, type EditableChapter, type Project, type Volume } from '../book/model'
 import {
   blockCount,
   formatChapterTitle,
@@ -94,12 +94,15 @@ export default function ChapterReview({ mode, chapters, volumes, sourcePath, onR
   }
 
   function merge(index: number) {
-    setDrafts(previous => mergeWithPrevious(previous, index))
+    setDrafts(previous => reindexChapterLinks(previous, mergeWithPrevious(previous, index), { [previous[index - 1].id]: [previous[index - 1].id, previous[index].id] }))
     setMessage('已并入上一章')
   }
 
   function split(index: number, blockIndex: number) {
-    setDrafts(previous => splitChapter(previous, index, blockIndex))
+    setDrafts(previous => {
+      const next = splitChapter(previous, index, blockIndex)
+      return reindexChapterLinks(previous, next, next === previous ? {} : { [next[index + 1].id]: [previous[index].id] })
+    })
     setExpanded(null)
     setMessage('已从此处拆分章节')
   }
@@ -108,7 +111,7 @@ export default function ChapterReview({ mode, chapters, volumes, sourcePath, onR
     const chapter = drafts[index]
     if (drafts.length <= 1) return
     if (window.confirm(`删除“${chapter.title || `章节 ${index + 1}`}”及其正文？`)) {
-      setDrafts(previous => removeChapter(previous, index))
+      setDrafts(previous => reindexChapterLinks(previous, removeChapter(previous, index)))
       setMessage('已删除章节')
     }
   }

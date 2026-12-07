@@ -392,14 +392,37 @@ export function noteBoxVars(style: BookStyle | NoteBoxStyle | undefined): Record
   }
 }
 
-export function reindexChapterLinks(before: EditableChapter[], after: EditableChapter[]): EditableChapter[] {
-  return after.map(chapter => ({
+export function reindexChapterLinks(
+  before: EditableChapter[],
+  after: EditableChapter[],
+  origins: Record<string, string[]> = {},
+): EditableChapter[] {
+  const decode = (value: string) => {
+    try { return decodeURIComponent(value) } catch { return value }
+  }
+  const anchors = after.map(chapter => new Set([
+    ...(chapter.titleId ? [chapter.titleId] : []),
+    ...[...chapter.html.matchAll(/\bid=["']([^"']+)["']/g)].map(match => match[1]),
+  ]))
+  const sourceIds = (chapter: EditableChapter) => origins[chapter.id] ?? [chapter.id]
+  return after.map((chapter, currentIndex) => ({
     ...chapter,
-    html: chapter.html.replace(/href="chapter-(\d+)\.xhtml(#[^"]*)?"/g, (original, number: string, fragment: string | undefined) => {
-      const target = before[Number(number) - 1]
-      if (!target) return original
-      const nextIndex = after.findIndex(item => item.id === target.id)
-      return nextIndex < 0 ? 'href="#"' : `href="chapter-${nextIndex + 1}.xhtml${fragment ?? ''}"`
+    html: chapter.html.replace(/href="(?:chapter-(\d+)\.xhtml(#[^"]*)?|(#[^"]+))"/g, (original, number: string | undefined, explicitFragment: string | undefined, localFragment: string | undefined) => {
+      const fragment = explicitFragment ?? localFragment ?? ''
+      const target = number ? before[Number(number) - 1] : undefined
+      if (number && !target) return original
+      const originalIds = target ? [target.id] : sourceIds(chapter)
+      let nextIndex = target ? after.findIndex(item => item.id === target.id) : currentIndex
+      if (fragment.length > 1) {
+        const anchor = decode(fragment.slice(1))
+        const candidates = after.flatMap((item, index) => anchors[index].has(anchor) && sourceIds(item).some(id => originalIds.includes(id)) ? [index] : [])
+        if (candidates.includes(nextIndex)) { /* Prefer the original owner for duplicate IDs. */ }
+        else if (candidates.length === 1) nextIndex = candidates[0]
+      }
+      if (nextIndex < 0 && target) nextIndex = after.findIndex(item => sourceIds(item).includes(target.id))
+      if (nextIndex < 0) return 'href="#"'
+      if (localFragment && nextIndex === currentIndex) return original
+      return `href="chapter-${nextIndex + 1}.xhtml${fragment}"`
     }),
   }))
 }

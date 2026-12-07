@@ -1,4 +1,4 @@
-import { chapterGroups, type EditableChapter, type Volume } from '../book/model'
+import { reindexChapterLinks, chapterGroups, type EditableChapter, type Volume } from '../book/model'
 
 const CHINESE_NUMERALS = '零〇一二三四五六七八九十百千万两'
 /** 大写汉字数字，用于「第壹卷」这类编号。 */
@@ -195,6 +195,7 @@ export function resplitChapters(
   const nextChapters: EditableChapter[] = []
   const nextVolumes: Volume[] = []
   const usedIds = new Set<string>()
+  const origins: Record<string, string[]> = {}
   let current: EditableChapter | undefined
   let volumeId: string | null = null
   const addNotes = (source: EditableChapter) => {
@@ -210,12 +211,16 @@ export function resplitChapters(
     current = { ...(source ?? {}), id, title, html: '', volumeId }
     if (titleId !== undefined) current.titleId = titleId
     else if (!reuse) delete current.titleId
+    origins[id] = source ? [source.id] : []
     nextChapters.push(current)
   }
   const append = (html: string, source?: EditableChapter) => {
     if (!current) startChapter('前言', source)
     current!.html += html
-    if (source) addNotes(source)
+    if (source) {
+      origins[current!.id] = [...new Set([...(origins[current!.id] ?? []), source.id])]
+      addNotes(source)
+    }
   }
   const heading = (title: string, source?: EditableChapter, existingVolume?: Volume, titleId?: string | null) => {
     const defaultVolume = looksLikeChapterHeading(title) && ['卷', '部', '篇'].includes(parseChapterTitle(title).unit ?? '')
@@ -242,8 +247,12 @@ export function resplitChapters(
     }
     for (const source of group.chapters) {
       if (!heading(source.title.trim(), source, undefined, source.titleId)) {
-        const anchor = source.titleId ? ` id="${escapeText(source.titleId)}"` : ''
-        append(`<p${anchor}>${escapeText(source.title)}</p>`, source)
+        if (!current && !chapterRule && source.title.trim()) {
+          startChapter(source.title, source, source.titleId)
+        } else {
+          const anchor = source.titleId ? ` id="${escapeText(source.titleId)}"` : ''
+          append(`<p${anchor}>${escapeText(source.title)}</p>`, source)
+        }
       }
       for (const block of splitHtmlBlocks(source.html)) {
         const candidate = /^<(p|h[1-6])(?:\s[^>]*)?>[\s\S]*<\/\1\s*>$/i.test(block.trim())
@@ -255,7 +264,7 @@ export function resplitChapters(
       }
     }
   }
-  return { chapters: nextChapters, volumes: nextVolumes }
+  return { chapters: reindexChapterLinks(chapters, nextChapters, origins), volumes: nextVolumes }
 }
 
 export function removeChapter(chapters: EditableChapter[], index: number): EditableChapter[] {

@@ -38,6 +38,7 @@ import HeadingStyleControls, { type HeadingStyleKey } from './settings/HeadingSt
 import AdvancedSettingsDialog from './settings/AdvancedSettingsDialog'
 import HexColorInput from './settings/HexColorInput'
 import EditorToolbar from './editor/EditorToolbar'
+import { splitChapterAtCursor } from './editor/splitAtCursor'
 import ChapterSidebarList from './chapters/ChapterSidebarList'
 import BookPreview from './preview/BookPreview'
 import {
@@ -109,6 +110,7 @@ export default function App() {
   const dragRef = useRef<{ side: 'left' | 'right'; startX: number; initialWidth: number; oppositeWidth: number } | null>(null)
   const imageCountCache = useRef(new Map<string, { html: string; count: number }>())
   const chapterLoadingRef = useRef(false)
+  const pendingSplitFocusRef = useRef<string | null>(null)
   const pendingInlineImageRef = useRef<{ chapterId: string; src: string; alt: string } | null>(null)
   const saveQueueRef = useRef(createSaveQueue())
   selectedIdRef.current = selectedId
@@ -150,6 +152,8 @@ export default function App() {
           editor.commands.setContent(chapter.html, { emitUpdate: false })
           editor.setEditable(true)
           chapterLoadingRef.current = false
+          if (pendingSplitFocusRef.current === selectedId) editor.commands.focus('start')
+          pendingSplitFocusRef.current = null
           const pendingImage = pendingInlineImageRef.current
           pendingInlineImageRef.current = null
           if (pendingImage?.chapterId === selectedId) {
@@ -395,7 +399,7 @@ export default function App() {
     if (!review) return
     const next: Project = {
       ...review.book,
-      chapters: reindexChapterLinks(review.book.chapters, chapters),
+      chapters,
       volumes,
       coverImage: review.book.coverImage ?? null,
       fontAssets: review.book.fontAssets ?? [],
@@ -636,6 +640,21 @@ export default function App() {
     updateBook(previous => ({ ...previous, chapters: [...previous.chapters, { id, title: `第${previous.chapters.length + 1}章`, html: '<p></p>' }] }))
     beginChapterLoad(id)
     setView('edit')
+  }
+
+  function splitCurrentChapter() {
+    if (!editor || chapterLoadingRef.current || busyRef.current) return
+    try {
+      const result = splitChapterAtCursor(editor, bookRef.current.chapters, selectedIdRef.current)
+      updateBook(previous => ({ ...previous, chapters: result.chapters }))
+      beginChapterLoad(result.newChapterId)
+      pendingSplitFocusRef.current = result.newChapterId
+      setView('edit')
+      setError('')
+      setNotice('已从光标处拆分章节，新章节位于原章节之后；记得保存工程')
+    } catch (cause) {
+      setError(errorMessage(cause))
+    }
   }
 
   function addNote() {
@@ -928,7 +947,7 @@ export default function App() {
             {currentVolume && <button className="button subtle" onClick={() => setVolumeSettingsId(currentVolume.id)}><Settings2 size={15}/>卷设置</button>}
           </div>
           <div className="chapter-title-field"><label htmlFor="chapter-title">章节标题</label><input id="chapter-title" value={selectedChapter.title} onChange={event => updateBook(previous => ({ ...previous, chapters: previous.chapters.map(chapter => chapter.id === selectedId ? { ...chapter, title: event.target.value } : chapter) }))} /><select aria-label="章节标题排列" value={selectedChapter.titleLayout ?? 'stacked'} onChange={event => updateBook(previous => ({ ...previous, chapters: previous.chapters.map(chapter => chapter.id === selectedId ? { ...chapter, titleLayout: event.target.value as 'inline' | 'stacked' } : chapter) }))}><option value="stacked">分两行</option><option value="inline">同一行</option></select></div>
-          <EditorToolbar editor={editor} availableFonts={availableFonts} showEditorImages={showEditorImages} hasNoteBox={hasNoteBox(editor)} onSelectFont={chooseSelectedTextFont} onAddNote={addNote} onAddNoteBox={addNoteBox} onDeleteNoteBox={deleteNoteBox} onChooseImage={() => void chooseImage('inline')} onToggleImages={() => setShowEditorImages(value => !value)}/>
+          <EditorToolbar onSplitChapter={splitCurrentChapter} editor={editor} availableFonts={availableFonts} showEditorImages={showEditorImages} hasNoteBox={hasNoteBox(editor)} onSelectFont={chooseSelectedTextFont} onAddNote={addNote} onAddNoteBox={addNoteBox} onDeleteNoteBox={deleteNoteBox} onChooseImage={() => void chooseImage('inline')} onToggleImages={() => setShowEditorImages(value => !value)}/>
           <div className={`editor-stage ${showEditorImages ? "" : "images-hidden"}`} aria-busy={chapterLoading}>
           <div className="editor-scroll" ref={editorScrollRef}><div className={`paper edit-paper${book.noteMarkerImage ? ' image-note-markers' : ''}${book.chapterNumberBackgroundImage ? ' has-number-background' : ''}${book.chapterNameBackgroundImage ? ' has-name-background' : ''}`} style={{ ...selectedStyle, ...chapterBackgroundStyle(book), ...chapterNumberBackgroundStyle(book), ...chapterNameBackgroundStyle(book), '--note-marker-image': book.noteMarkerImage ? `url("${book.noteMarkerImage}")` : 'none' } as CSSProperties}>{showEditorImages && chapterImagesAt(book, selectedChapter, 'above').map(image => <img className="boundary-image" src={image.image} alt="章节标题上方图片" key={image.id}/>)}<HeadingTitle title={selectedChapter.title || '未命名章节'} kind="chapter" layout={selectedChapter.titleLayout}/>{showEditorImages && chapterImagesAt(book, selectedChapter, 'below').map(image => <img className="boundary-image" src={image.image} alt="章节标题下方图片" key={image.id}/>)}<EditorContent editor={editor} className="chapter-editor" />{orderedNotes(selectedChapter).length > 0 && <section className="chapter-notes" aria-label="本章备注"><h2>备注</h2>{orderedNotes(selectedChapter).map((note, index) => <div className="note-edit-row" key={note.id}>{book.noteDetailImage ? <img className="note-detail-image" src={book.noteDetailImage} alt={`备注 ${index + 1}`}/> : <span>[{index + 1}]</span>}<textarea aria-label={`备注 ${index + 1}`} placeholder="输入备注内容" value={note.text} onChange={event => updateNote(note.id, event.target.value)}/><button title="删除备注" aria-label={`删除备注 ${index + 1}`} onClick={() => deleteNote(note.id)}><Trash2 size={16}/></button></div>)}</section>}</div></div>
           {chapterLoading && <div className="chapter-loading" role="status"><span className="loading-spinner" aria-hidden="true"/>正在加载章节正文…</div>}

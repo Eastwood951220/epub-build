@@ -381,3 +381,15 @@ describe('resplit current project chapters', () => {
     expect(resplitChapters([chapter('a', '第一章 开始', body)], []).chapters[0].html).toBe(body)
   })
 })
+
+it('keeps default front matter titles without duplicating them into body text', () => {
+  const input = [chapter('a', '前言', '<p>简介。</p>'), chapter('b', '第一章 开始', '<p>正文。</p>')]
+  expect(resplitChapters(input, []).chapters.map(c => [c.title, c.html])).toEqual(input.map(c => [c.title, c.html]))
+})
+
+it('moves internal links with embedded chapter headings during regex regrouping', () => {
+  const input = [chapter('a', '第一章 开始', '<p><a href="#later">后文</a></p><p>第二章 后续</p><p id="later">后文。</p>'), chapter('b', '第三章 末尾', '<p><a href="chapter-1.xhtml#later">跳转</a></p>')]
+  const result = resplitChapters(input, [])
+  expect(result.chapters[0].html).toContain('href="chapter-2.xhtml#later"')
+  expect(result.chapters[2].html).toContain('href="chapter-2.xhtml#later"')
+})
