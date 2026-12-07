@@ -11,7 +11,7 @@ const TAG_PATTERN = /<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*?)(\/?)>
 
 /**
  * Chapter heading detection. Keep in sync with `is_chapter_heading` in
- * src/lib.rs so the review dialog can flag the same lines the importer keeps.
+ * src-tauri/src/txt.rs so the review dialog can flag the same lines the importer keeps.
  */
 export function looksLikeChapterHeading(text: string): boolean {
   const line = text.trim()
@@ -33,7 +33,12 @@ export function looksLikeChapterHeading(text: string): boolean {
     const unit = line[index]
     if (!unit || !CHAPTER_UNITS.includes(unit)) return false
     const tail = line.slice(index + 1)
-    if (/^[“「『"]/.test(tail.trimStart())) return false
+    const name = tail.trimStart()
+    const close = ({ '“': '”', '「': '」', '『': '』', '"': '"' } as Record<string, string>)[name[0]]
+    if (close) {
+      const end = name.indexOf(close, 1)
+      if (end < 0 || !name.slice(end + 1).trim()) return false
+    }
     if (!tail) return true
     if (/^(\s|[、，,：:·•.\-—–~～「『【(《<])/.test(tail)) return true
     return tail.length <= 12 && !/[，。！？；：、,.!?;:]/.test(tail)

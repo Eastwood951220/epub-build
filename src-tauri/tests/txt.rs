@@ -128,3 +128,11 @@ fn custom_patterns_split_chapters_and_volumes() {
     assert_eq!(book.chapters[3].kind, ChapterKind::Volume);
     assert!(parse_book_with_patterns("正文", "书名", Some("["), None).is_err());
 }
+
+#[test]
+fn quoted_words_at_start_of_chapter_title_are_detected() {
+    let book = parse_book("第129章 前夜\n正文。\n\n第130章 “羊脂球”之夜！\n第二天晚饭后。\n\n第131章 后续\n正文。", "书名");
+    assert_eq!(book.chapters.len(), 3);
+    assert_eq!(book.chapters[1].title, "第130章 “羊脂球”之夜！");
+    assert_eq!(book.chapters[1].paragraphs, vec!["第二天晚饭后。"]);
+}

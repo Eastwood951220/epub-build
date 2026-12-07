@@ -234,9 +234,17 @@ pub(crate) fn heading_unit(line: &str) -> Option<char> {
         return None;
     }
     let tail = &after[unit.len_utf8()..];
-    if tail.trim_start().starts_with(['“', '「', '『', '"']) {
-        // Narrated or quoted chapter numbers ("第1章 “便是…") are body text.
-        return None;
+    let name = tail.trim_start();
+    if let Some(close) = name.chars().next().and_then(|open| match open {
+        '“' => Some('”'), '「' => Some('」'), '『' => Some('』'), '"' => Some('"'),
+        _ => None,
+    }) {
+        // Keep quoted prose out, but allow a quoted word followed by a title
+        // suffix, e.g. 第130章 “羊脂球”之夜！.
+        let rest = &name[name.chars().next().unwrap().len_utf8()..];
+        if !rest.find(close).is_some_and(|index| !rest[index + close.len_utf8()..].trim().is_empty()) {
+            return None;
+        }
     }
     if tail.is_empty() {
         return Some(unit);
