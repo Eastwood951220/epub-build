@@ -333,11 +333,14 @@ const CHINESE_DIGITS: Record<string, number> = {
   壹: 1, 贰: 2, 叁: 3, 肆: 4, 伍: 5, 陆: 6, 柒: 7, 捌: 8, 玖: 9,
 }
 const CHINESE_UNITS: Record<string, number> = { 十: 10, 拾: 10, 百: 100, 佰: 100, 千: 1000, 仟: 1000, 万: 10000, 萬: 10000 }
-const NUMBER_WORDS = '0-9零〇一二三四五六七八九十百千万两壹贰叁肆伍陆柒捌玖拾佰仟萬'
-const CHAPTER_UNIT_WORDS = '章节回集卷部篇'
+const ARABIC_DIGITS = '0-9０-９'
+const NUMBER_WORDS = `${ARABIC_DIGITS}零〇一二三四五六七八九十百千万两壹贰叁肆伍陆柒捌玖拾佰仟萬`
+const CHAPTER_UNIT_WORDS = '章节回集话卷部篇'
 
 /** 十二 → 12, 二百二十二 → 222, 壹拾贰 → 12; returns null for non-numeric text. */
 export function chineseNumberToArabic(text: string): number | null {
+  const digits = Array.from(text, char => CHINESE_DIGITS[char])
+  if (digits.length && digits.every(digit => digit !== undefined)) return Number(digits.join(''))
   let total = 0
   let section = 0
   let digit = 0
@@ -410,30 +413,33 @@ export interface ParsedChapterTitle {
 const NUMBERED_PREFIX = new RegExp(`^第\\s*([${NUMBER_WORDS}]+)\\s*([${CHAPTER_UNIT_WORDS}])\\s*[:：,，、.．·\\-—]?\\s*`)
 const VOLUME_ONLY_PREFIX = new RegExp(`^卷\\s*[丨|:：,，、.．·\\-—]?\\s*([${NUMBER_WORDS}]+)\\s*[丨|:：,，、.．·\\-—]?\\s*`)
 const ENGLISH_PREFIX = /^chapter\s*([0-9]+)\s*[:：.,，、]?\s*/i
-const DOT_PREFIX = /^([0-9]{1,4})\s*[.．、:：]\s*/
-const SPACE_PREFIX = /^([0-9]{1,4})\s+/
+const DOT_PREFIX = new RegExp(`^([${ARABIC_DIGITS}]{1,5})\\s*[.．、:：]\\s*`)
+const SPACE_PREFIX = new RegExp(`^([${ARABIC_DIGITS}]{1,5})\\s+`)
+
+function parseNumberWord(raw: string): number | null {
+  const normalized = raw.normalize('NFKC')
+  return /^\d+$/.test(normalized) ? Number(normalized) : chineseNumberToArabic(normalized)
+}
 
 /** Splits "第222章 如果不接受日本投降" into number 222 and name. */
 export function parseChapterTitle(title: string): ParsedChapterTitle {
   const value = title.trim()
   const chinese = NUMBERED_PREFIX.exec(value)
   if (chinese) {
-    const raw = chinese[1]
-    const number = /^\d+$/.test(raw) ? Number(raw) : chineseNumberToArabic(raw)
+    const number = parseNumberWord(chinese[1])
     return { number, unit: chinese[2], text: value.slice(chinese[0].length).trim() }
   }
   const volume = VOLUME_ONLY_PREFIX.exec(value)
   if (volume) {
-    const raw = volume[1]
-    const number = /^\d+$/.test(raw) ? Number(raw) : chineseNumberToArabic(raw)
+    const number = parseNumberWord(volume[1])
     return { number, unit: '卷', text: value.slice(volume[0].length).trim() }
   }
   const english = ENGLISH_PREFIX.exec(value)
   if (english) return { number: Number(english[1]), unit: null, text: value.slice(english[0].length).trim() }
   const dot = DOT_PREFIX.exec(value)
-  if (dot) return { number: Number(dot[1]), unit: null, text: value.slice(dot[0].length).trim() }
+  if (dot) return { number: parseNumberWord(dot[1]), unit: null, text: value.slice(dot[0].length).trim() }
   const space = SPACE_PREFIX.exec(value)
-  if (space) return { number: Number(space[1]), unit: null, text: value.slice(space[0].length).trim() }
+  if (space) return { number: parseNumberWord(space[1]), unit: null, text: value.slice(space[0].length).trim() }
   return { number: null, unit: null, text: value }
 }
 

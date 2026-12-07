@@ -176,6 +176,9 @@ describe('chapter title numbering', () => {
 
   it('extracts the real chapter name from mixed numbering styles', () => {
     expect(parseChapterTitle('第222章 如果不接受日本投降')).toEqual({ number: 222, unit: '章', text: '如果不接受日本投降' })
+    expect(parseChapterTitle('第４０４话 旧事')).toEqual({ number: 404, unit: '话', text: '旧事' })
+    expect(parseChapterTitle('第〇四〇五章 归来')).toEqual({ number: 405, unit: '章', text: '归来' })
+    expect(parseChapterTitle('１００００、尾声')).toEqual({ number: 10000, unit: null, text: '尾声' })
     expect(parseChapterTitle('第一章 第一血')).toEqual({ number: 1, unit: '章', text: '第一血' })
     expect(parseChapterTitle('第1章 “便是改革天皇制度”')).toEqual({ number: 1, unit: '章', text: '“便是改革天皇制度”' })
     expect(parseChapterTitle('1. 开端')).toEqual({ number: 1, unit: null, text: '开端' })
