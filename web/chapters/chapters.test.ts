@@ -16,6 +16,7 @@ import {
   previewText,
   removeChapter,
   replaceInChapters,
+  resplitChapters,
   replaceInVolumeTitles,
   splitChapter,
   splitHtmlBlocks,
@@ -34,7 +35,7 @@ describe('chapter heading detection', () => {
     for (const line of [
       '第一节课上完，休息间隙很长。',
       '第二节课开始。',
-      '第1章 “便是改革天皇制度”',
+      '第1章 “便是改革天皇制度”，他继续说道。',
       '第一章开始讲起，他说了很多。',
     ]) {
       expect(looksLikeChapterHeading(line), line).toBe(false)
@@ -328,5 +329,55 @@ describe('chapter title numbering', () => {
     const result = renumberChapters(chapters, volumes, { style: 'arabic', counting: 'book', start: 1, renumberVolumes: true })
     expect(result.volumes[0].title).toBe('第4卷 S2赛季')
     expect(result.renamedVolumes).toBe(1)
+  })
+})
+
+describe('resplit current project chapters', () => {
+  it('recognizes chapter 130 with a quoted word in its title', () => {
+    expect(looksLikeChapterHeading('第130章 “羊脂球”之夜！')).toBe(true)
+  })
+
+  it('splits embedded headings and preserves HTML, ids and notes without mutating input', () => {
+    const html = '<p class="body">修改后的正文。</p><p>第130章 “羊脂球”之夜！</p><p><em>次日</em><img src="pic.png"/></p>'
+    const input = [{ ...chapter('a', '第129章 前夜', html), notes: [{ id: 'n', text: '注释' }] }]
+    const result = resplitChapters(input, [])
+    expect(result.chapters.map(c => c.title)).toEqual(['第129章 前夜', '第130章 “羊脂球”之夜！'])
+    expect(result.chapters[0].id).toBe('a')
+    expect(result.chapters[0].html).toBe('<p class="body">修改后的正文。</p>')
+    expect(result.chapters[1].html).toBe('<p><em>次日</em><img src="pic.png"/></p>')
+    expect(result.chapters[1].notes).toEqual(input[0].notes)
+    expect(input[0].html).toBe(html)
+    expect(new Set(result.chapters.map(c => c.id)).size).toBe(2)
+  })
+
+  it('uses custom chapter and volume rules to regroup existing titles and body paragraphs', () => {
+    const input = [chapter('a', '简介', '<p>简介正文。</p><p>上卷</p><p>001 开端</p><p>正文一。</p>'), chapter('b', '002 后续', '<p>正文二。</p><p>下卷</p><p>003 终点</p><p>正文三。</p>')]
+    const result = resplitChapters(input, [], String.raw`^\d{3}\s+.+$`, '^[上下]卷$')
+    expect(result.volumes.map(v => v.title)).toEqual(['上卷', '下卷'])
+    expect(result.chapters.map(c => c.title)).toEqual(['前言', '001 开端', '002 后续', '003 终点'])
+    expect(result.chapters[0].html).toBe('<p>简介</p><p>简介正文。</p>')
+    expect(result.chapters[1].volumeId).toBe(result.volumes[0].id)
+    expect(result.chapters[2].volumeId).toBe(result.volumes[0].id)
+    expect(result.chapters[3].volumeId).toBe(result.volumes[1].id)
+    expect(result.chapters[2].id).toBe('b')
+  })
+
+  it('preserves existing volume identity and decoration', () => {
+    const volume: Volume = { id: 'v', title: '第一卷 少年', style: { titleFontSize: 30 }, openingImage: 'image', closingImage: null }
+    const input = [{ ...chapter('a', '第一章 开始', '<p>正文。</p>'), volumeId: 'v' }]
+    const result = resplitChapters(input, [volume])
+    expect(result.volumes).toEqual([volume])
+    expect(result.chapters).toEqual(input)
+  })
+
+  it('rejects invalid or empty-matching rules before making any changes', () => {
+    expect(() => resplitChapters([], [], '[')).toThrow('章节正则无效')
+    expect(() => resplitChapters([], [], '^')).toThrow('章节正则不能匹配空行')
+    expect(() => resplitChapters([], [], '', '[')).toThrow('卷正则无效')
+  })
+
+  it('does not promote nested content or image blocks to headings', () => {
+    const body = '<blockquote><p>第二章 引用</p></blockquote><p><img src="a" alt="第二章 图片"/></p>'
+    expect(resplitChapters([chapter('a', '第一章 开始', body)], []).chapters[0].html).toBe(body)
   })
 })

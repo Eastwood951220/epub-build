@@ -12,6 +12,7 @@ import {
   removeChapter,
   parseChapterTitle,
   renumberChapters,
+  resplitChapters,
   suggestNumberingStart,
   splitChapter,
   splitHtmlBlocks,
@@ -129,11 +130,13 @@ export default function ChapterReview({ mode, chapters, volumes, sourcePath, onR
   }
 
   async function redetect() {
-    if (!onRedetect) return
+    if (mode === 'import' && !onRedetect) return
     setWorking(true)
     setRuleError('')
     try {
-      const next = await onRedetect(chapterPattern.trim() || undefined, volumePattern.trim() || undefined)
+      const next = mode === 'manage'
+        ? resplitChapters(drafts, volumeDrafts, chapterPattern, volumePattern)
+        : await onRedetect!(chapterPattern.trim() || undefined, volumePattern.trim() || undefined)
       setDrafts(next.chapters)
       setVolumeDrafts(next.volumes)
       setFromChapterId(suggestNumberingStart(next.chapters, next.volumes))
@@ -194,13 +197,15 @@ export default function ChapterReview({ mode, chapters, volumes, sourcePath, onR
         <button className="review-close" aria-label="关闭章节核对" title="关闭" onClick={() => { if (!pending) onCancel() }}><X size={18}/></button>
       </header>
 
-      {mode === 'import' && sourcePath && <section className="review-rules" aria-label="TXT 章节识别规则">
+      {(mode === 'manage' || (sourcePath && onRedetect)) && <section className="review-rules" aria-label="章节与卷识别规则">
         <div className="review-rules-fields">
           <label className="review-field">章节正则<input value={chapterPattern} onChange={event => setChapterPattern(event.target.value)} placeholder={String.raw`^\d+、.+$`}/></label>
           <label className="review-field">卷正则<input value={volumePattern} onChange={event => setVolumePattern(event.target.value)} placeholder={String.raw`^第\d+卷.*$`}/></label>
-          <button className="button outline" disabled={pending} onClick={() => void redetect()}>重新识别</button>
+          <button className="button outline" disabled={pending} onClick={() => void redetect()}>{mode === 'manage' ? '重新划分' : '重新识别'}</button>
         </div>
-        <p className="review-hint">留空使用默认规则；填写后替换对应默认规则。正则按单行匹配，建议加 ^ 和 $。重新识别会重置当前章节与卷标题的手工修改。</p>
+        <p className="review-hint">留空使用默认规则；填写后替换对应默认规则，卷优先于章节。建议加 ^ 和 $。{mode === 'manage'
+          ? '基于当前工程的章节标题、卷标题及正文段落重新划分，不读取原文件；保留正文格式与插图。不匹配的原标题并入正文，卷划分变化可能移除原卷装饰；请检查下方结果，确认后点击“应用修改”，取消不影响工程。'
+          : '正则按单行匹配。重新识别会重置当前章节与卷标题的手工修改。'}</p>
         {ruleError && <p className="review-rule-error" role="alert">{ruleError}</p>}
       </section>}
 

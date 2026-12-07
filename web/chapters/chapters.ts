@@ -1,4 +1,4 @@
-import type { EditableChapter, Volume } from '../book/model'
+import { chapterGroups, type EditableChapter, type Volume } from '../book/model'
 
 const CHINESE_NUMERALS = '零〇一二三四五六七八九十百千万两'
 /** 大写汉字数字，用于「第壹卷」这类编号。 */
@@ -33,12 +33,6 @@ export function looksLikeChapterHeading(text: string): boolean {
     const unit = line[index]
     if (!unit || !CHAPTER_UNITS.includes(unit)) return false
     const tail = line.slice(index + 1)
-    const name = tail.trimStart()
-    const close = ({ '“': '”', '「': '」', '『': '』', '"': '"' } as Record<string, string>)[name[0]]
-    if (close) {
-      const end = name.indexOf(close, 1)
-      if (end < 0 || !name.slice(end + 1).trim()) return false
-    }
     if (!tail) return true
     if (/^(\s|[、，,：:·•.\-—–~～「『【(《<])/.test(tail)) return true
     return tail.length <= 12 && !/[，。！？；：、,.!?;:]/.test(tail)
@@ -176,6 +170,92 @@ export function splitChapter(chapters: EditableChapter[], index: number, blockIn
     html: right.join(''),
   })
   return next
+}
+
+/** Rebuild headings from current project content, never from the original TXT.
+ * Body blocks are moved verbatim; only plain heading paragraphs are promoted.
+ */
+export function resplitChapters(
+  chapters: EditableChapter[],
+  volumes: Volume[],
+  chapterPattern?: string,
+  volumePattern?: string,
+): { chapters: EditableChapter[]; volumes: Volume[] } {
+  const compile = (pattern: string | undefined, label: string) => {
+    if (!pattern?.trim()) return undefined
+    let regex: RegExp
+    try { regex = new RegExp(pattern, 'u') } catch (cause) {
+      throw new Error(`${label}正则无效：${cause instanceof Error ? cause.message : String(cause)}`)
+    }
+    if (regex.test('')) throw new Error(`${label}正则不能匹配空行`)
+    return regex
+  }
+  const chapterRule = compile(chapterPattern, '章节')
+  const volumeRule = compile(volumePattern, '卷')
+  const nextChapters: EditableChapter[] = []
+  const nextVolumes: Volume[] = []
+  const usedIds = new Set<string>()
+  let current: EditableChapter | undefined
+  let volumeId: string | null = null
+  const addNotes = (source: EditableChapter) => {
+    if (!current || !source.notes?.length) return
+    const notes = new Map((current.notes ?? []).map(note => [note.id, note]))
+    source.notes.forEach(note => notes.set(note.id, note))
+    current.notes = [...notes.values()]
+  }
+  const startChapter = (title: string, source?: EditableChapter, titleId?: string | null) => {
+    const reuse = source && !usedIds.has(source.id)
+    const id = reuse ? source.id : crypto.randomUUID()
+    usedIds.add(id)
+    current = { ...(source ?? {}), id, title, html: '', volumeId }
+    if (titleId !== undefined) current.titleId = titleId
+    else if (!reuse) delete current.titleId
+    nextChapters.push(current)
+  }
+  const append = (html: string, source?: EditableChapter) => {
+    if (!current) startChapter('前言', source)
+    current!.html += html
+    if (source) addNotes(source)
+  }
+  const heading = (title: string, source?: EditableChapter, existingVolume?: Volume, titleId?: string | null) => {
+    const defaultVolume = looksLikeChapterHeading(title) && ['卷', '部', '篇'].includes(parseChapterTitle(title).unit ?? '')
+    const isVolume = volumeRule ? volumeRule.test(title) : defaultVolume
+    if (isVolume) {
+      const volume = existingVolume ?? { id: crypto.randomUUID(), title, style: {}, openingImage: null, closingImage: null }
+      if (!nextVolumes.some(item => item.id === volume.id)) nextVolumes.push({ ...volume, title })
+      volumeId = volume.id
+      current = undefined
+      return true
+    }
+    if (chapterRule ? chapterRule.test(title) : looksLikeChapterHeading(title) && !defaultVolume) {
+      startChapter(title, source, titleId)
+      return true
+    }
+    return false
+  }
+  for (const group of chapterGroups(chapters, volumes)) {
+    if (group.volume) {
+      if (!heading(group.volume.title, undefined, group.volume)) append(`<p>${escapeText(group.volume.title)}</p>`)
+    } else if (volumeId !== null) {
+      current = undefined
+      volumeId = null
+    }
+    for (const source of group.chapters) {
+      if (!heading(source.title.trim(), source, undefined, source.titleId)) {
+        const anchor = source.titleId ? ` id="${escapeText(source.titleId)}"` : ''
+        append(`<p${anchor}>${escapeText(source.title)}</p>`, source)
+      }
+      for (const block of splitHtmlBlocks(source.html)) {
+        const candidate = /^<(p|h[1-6])(?:\s[^>]*)?>[\s\S]*<\/\1\s*>$/i.test(block.trim())
+          && !/<(?:img|svg|video|audio|br|iframe|input)\b/i.test(block)
+        const text = candidate ? plainText(block) : ''
+        const anchor = candidate ? /\bid\s*=\s*["']([^"']*)["']/i.exec(block)?.[1] : undefined
+        if (text && heading(text, source, undefined, anchor ?? null)) continue
+        append(block, source)
+      }
+    }
+  }
+  return { chapters: nextChapters, volumes: nextVolumes }
 }
 
 export function removeChapter(chapters: EditableChapter[], index: number): EditableChapter[] {

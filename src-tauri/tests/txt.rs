@@ -56,7 +56,7 @@ fn body_lines_mentioning_a_lesson_are_not_chapters() {
 
 #[test]
 fn quoted_chapter_numbers_stay_in_the_body() {
-    let book = parse_book("第一章 开始\n第1章 “便是改革天皇制度”\n正文继续。", "书名");
+    let book = parse_book("第一章 开始\n第1章 “便是改革天皇制度”，他继续说道。\n正文继续。", "书名");
     assert_eq!(book.chapters.len(), 1);
     assert_eq!(book.chapters[0].paragraphs.len(), 2);
 }
@@ -135,4 +135,11 @@ fn quoted_words_at_start_of_chapter_title_are_detected() {
     assert_eq!(book.chapters.len(), 3);
     assert_eq!(book.chapters[1].title, "第130章 “羊脂球”之夜！");
     assert_eq!(book.chapters[1].paragraphs, vec!["第二天晚饭后。"]);
+}
+
+#[test]
+fn fully_quoted_chapter_titles_are_headings() {
+    let book = parse_book("第307章 前夜\n正文。\n\n第308章 “至少我要学做一个人！”\n次日。", "书名");
+    assert_eq!(book.chapters.len(), 2);
+    assert_eq!(book.chapters[1].title, "第308章 “至少我要学做一个人！”");
 }
