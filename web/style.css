@@ -152,7 +152,7 @@ html.mac .topbar,html.mac .books-home-header{height:100px;padding-top:28px}
 
 .review-renumber{flex:none;padding:11px 24px 12px;border-bottom:1px solid #e6efec;background:#fbfdfc}
 .review-rules{flex:none;padding:12px 24px;border-bottom:1px solid #e6efec;background:#f7fbf9}
-.review-rules-fields{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end}
+.review-rules-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;gap:10px;align-items:end}
 .review-rules>.review-hint{margin:7px 0 0}
 .review-rule-error{margin:7px 0 0;color:#b4472b;font-size:11px}
 @media(max-width:760px){.review-rules-fields{grid-template-columns:1fr 1fr}.review-rules-fields>.button{grid-column:1/-1}}

@@ -677,28 +677,9 @@ fn node_text(node: Node<'_, '_>) -> String {
         .collect()
 }
 
-/// 卷标题的判定：`第X卷` / `第X部` / `第X篇`，或 `卷丨壹丨`、`卷壹` 这类以「卷」开头带数字的写法。
+/// Reuse the same volume rules as TXT import and chapter review.
 fn is_volume_heading(text: &str) -> bool {
-    let text = text.trim();
-    if text.is_empty() || text.chars().count() > 40 {
-        return false;
-    }
-    if let Some(unit) = crate::txt::heading_unit(text) {
-        return "卷部篇".contains(unit);
-    }
-    let Some(rest) = text.strip_prefix('卷') else {
-        return false;
-    };
-    let rest =
-        rest.trim_start_matches(|c: char| c.is_whitespace() || ":：,，、.．·—-丨|".contains(c));
-    let digits: String = rest.chars().take_while(|c| is_numeral_char(*c)).collect();
-    !digits.is_empty()
-}
-
-fn is_numeral_char(c: char) -> bool {
-    c.is_ascii_digit()
-        || "０１２３４５６７８９零〇一二三四五六七八九十百千万两壹贰叁肆伍陆柒捌玖拾佰仟萬"
-            .contains(c)
+    crate::txt::is_volume_heading(text)
 }
 
 fn imported_heading_text(node: Node<'_, '_>) -> String {

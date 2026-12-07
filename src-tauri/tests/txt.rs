@@ -56,7 +56,10 @@ fn body_lines_mentioning_a_lesson_are_not_chapters() {
 
 #[test]
 fn quoted_chapter_numbers_stay_in_the_body() {
-    let book = parse_book("第一章 开始\n第1章 “便是改革天皇制度”，他继续说道。\n正文继续。", "书名");
+    let book = parse_book(
+        "第一章 开始\n第1章 “便是改革天皇制度”，他继续说道。\n正文继续。",
+        "书名",
+    );
     assert_eq!(book.chapters.len(), 1);
     assert_eq!(book.chapters[0].paragraphs.len(), 2);
 }
@@ -131,7 +134,10 @@ fn custom_patterns_split_chapters_and_volumes() {
 
 #[test]
 fn quoted_words_at_start_of_chapter_title_are_detected() {
-    let book = parse_book("第129章 前夜\n正文。\n\n第130章 “羊脂球”之夜！\n第二天晚饭后。\n\n第131章 后续\n正文。", "书名");
+    let book = parse_book(
+        "第129章 前夜\n正文。\n\n第130章 “羊脂球”之夜！\n第二天晚饭后。\n\n第131章 后续\n正文。",
+        "书名",
+    );
     assert_eq!(book.chapters.len(), 3);
     assert_eq!(book.chapters[1].title, "第130章 “羊脂球”之夜！");
     assert_eq!(book.chapters[1].paragraphs, vec!["第二天晚饭后。"]);
@@ -139,7 +145,61 @@ fn quoted_words_at_start_of_chapter_title_are_detected() {
 
 #[test]
 fn fully_quoted_chapter_titles_are_headings() {
-    let book = parse_book("第307章 前夜\n正文。\n\n第308章 “至少我要学做一个人！”\n次日。", "书名");
+    let book = parse_book(
+        "第307章 前夜\n正文。\n\n第308章 “至少我要学做一个人！”\n次日。",
+        "书名",
+    );
     assert_eq!(book.chapters.len(), 2);
     assert_eq!(book.chapters[1].title, "第308章 “至少我要学做一个人！”");
+}
+
+#[test]
+fn shared_default_heading_cases() {
+    let cases: serde_json::Value =
+        serde_json::from_str(include_str!("../../shared/heading-cases.json")).unwrap();
+    for case in cases.as_array().unwrap() {
+        let text = case["text"].as_str().unwrap();
+        let kind = case["kind"].as_str();
+        let input = format!("{text}\n正文。");
+        let book = parse_book(&input, "测试书");
+        let rules: serde_json::Value =
+            serde_json::from_str(include_str!("../../shared/heading-rules.json")).unwrap();
+        assert_eq!(
+            book,
+            parse_book_with_patterns(
+                &input,
+                "测试书",
+                rules["chapter"].as_str(),
+                rules["volume"].as_str()
+            )
+            .unwrap(),
+            "default/custom mismatch: {text:?}"
+        );
+        let detected = book
+            .chapters
+            .iter()
+            .find(|chapter| chapter.title == text.trim());
+        assert_eq!(detected.is_some(), kind.is_some(), "{text:?}");
+        if let Some(chapter) = detected {
+            assert_eq!(
+                chapter.kind == ChapterKind::Volume,
+                kind == Some("volume"),
+                "{text:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn explicit_front_matter_and_empty_headings_are_not_dropped() {
+    let book = parse_book("前言\n\n第一章 开始\n正文。\n\n第二章 结束", "书名");
+    assert_eq!(
+        book.chapters
+            .iter()
+            .map(|c| c.title.as_str())
+            .collect::<Vec<_>>(),
+        vec!["前言", "第一章 开始", "第二章 结束"]
+    );
+    assert!(book.chapters[0].paragraphs.is_empty());
+    assert!(book.chapters[2].paragraphs.is_empty());
 }

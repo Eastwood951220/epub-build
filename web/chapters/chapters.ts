@@ -1,48 +1,13 @@
 import { reindexChapterLinks, chapterGroups, type EditableChapter, type Volume } from '../book/model'
 
-const CHINESE_NUMERALS = '零〇一二三四五六七八九十百千万两'
-/** 大写汉字数字，用于「第壹卷」这类编号。 */
-const UPPER_CHINESE_NUMERALS = '壹贰叁肆伍陆柒捌玖拾佰仟萬'
-const CHAPTER_UNITS = '章节回卷部篇集'
-const STANDALONE_HEADINGS = ['序章', '楔子', '引子', '尾声', '后记', '番外', '终章']
+import { defaultHeadingKind, DEFAULT_CHAPTER_PATTERN, DEFAULT_VOLUME_PATTERN } from './headingRules'
 
 const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'])
 const TAG_PATTERN = /<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*?)(\/?)>/g
 
-/**
- * Chapter heading detection. Keep in sync with `is_chapter_heading` in
- * src-tauri/src/txt.rs so the review dialog can flag the same lines the importer keeps.
- */
+/** Includes volume headings for manual split suggestions and review warnings. */
 export function looksLikeChapterHeading(text: string): boolean {
-  const line = text.trim()
-  if (!line) return false
-  if (line.length <= 80 && /^\d{1,4}、\s*\S/.test(line) && !/[。；;，,]$/.test(line)) return true
-  if (line.length > 40) return false
-  if (/[。；;，,、]$/.test(line)) return false
-  if (line.startsWith('第')) {
-    let index = 1
-    let number = ''
-    while (index < line.length) {
-      const char = line[index]
-      if ((char >= '0' && char <= '9') || CHINESE_NUMERALS.includes(char) || UPPER_CHINESE_NUMERALS.includes(char)) {
-        number += char
-        index += 1
-      } else break
-    }
-    if (!number) return false
-    const unit = line[index]
-    if (!unit || !CHAPTER_UNITS.includes(unit)) return false
-    const tail = line.slice(index + 1)
-    if (!tail) return true
-    if (/^(\s|[、，,：:·•.\-—–~～「『【(《<])/.test(tail)) return true
-    return tail.length <= 12 && !/[，。！？；：、,.!?;:]/.test(tail)
-  }
-  const lower = line.toLowerCase()
-  if (lower.startsWith('chapter ')) {
-    const number = lower.slice('chapter '.length).trim().split(/\s+/)[0]?.replace(/[:.]$/, '') ?? ''
-    return number !== '' && /^[0-9ivxlcdm]+$/.test(number)
-  }
-  return STANDALONE_HEADINGS.includes(line)
+  return defaultHeadingKind(text) !== null
 }
 
 /** Splits chapter HTML into its top-level blocks without disturbing nesting. */
@@ -190,8 +155,8 @@ export function resplitChapters(
     if (regex.test('')) throw new Error(`${label}正则不能匹配空行`)
     return regex
   }
-  const chapterRule = compile(chapterPattern, '章节')
-  const volumeRule = compile(volumePattern, '卷')
+  const chapterRule = compile(chapterPattern === DEFAULT_CHAPTER_PATTERN ? undefined : chapterPattern, '章节')
+  const volumeRule = compile(volumePattern === DEFAULT_VOLUME_PATTERN ? undefined : volumePattern, '卷')
   const nextChapters: EditableChapter[] = []
   const nextVolumes: Volume[] = []
   const usedIds = new Set<string>()
@@ -223,7 +188,7 @@ export function resplitChapters(
     }
   }
   const heading = (title: string, source?: EditableChapter, existingVolume?: Volume, titleId?: string | null) => {
-    const defaultVolume = looksLikeChapterHeading(title) && ['卷', '部', '篇'].includes(parseChapterTitle(title).unit ?? '')
+    const defaultVolume = defaultHeadingKind(title) === 'volume'
     const isVolume = volumeRule ? volumeRule.test(title) : defaultVolume
     if (isVolume) {
       const volume = existingVolume ?? { id: crypto.randomUUID(), title, style: {}, openingImage: null, closingImage: null }

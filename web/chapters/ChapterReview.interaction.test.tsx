@@ -47,3 +47,17 @@ it('reports regex errors without losing the draft and allows cancellation', asyn
   expect(view.onConfirm).not.toHaveBeenCalled()
   await act(async () => view.root.unmount())
 })
+
+it('prefills shared defaults and restores them after editing', async () => {
+  const view = await mount()
+  const inputs = [...view.container.querySelectorAll('.review-rules input')]
+  expect((inputs[0] as HTMLInputElement).value).toMatch(/^\^/)
+  const initial = (inputs[0] as HTMLInputElement).value
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(inputs[0], '^custom$')
+    inputs[0].dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await act(async () => view.button('恢复默认规则').click())
+  expect((inputs[0] as HTMLInputElement).value).toBe(initial)
+  await act(async () => view.root.unmount())
+})
